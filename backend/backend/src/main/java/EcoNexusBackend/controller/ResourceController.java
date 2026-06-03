@@ -5,11 +5,13 @@ import EcoNexusBackend.model.PublicResource;
 import EcoNexusBackend.model.Campaign;
 import EcoNexusBackend.model.Reaction;
 import EcoNexusBackend.model.BloodDonationRequest;
+import EcoNexusBackend.model.NeedResourceRequest;
 import EcoNexusBackend.repository.AcademicResourceRepository;
 import EcoNexusBackend.repository.PublicResourceRepository;
 import EcoNexusBackend.repository.CampaignRepository;
 import EcoNexusBackend.repository.ReactionRepository;
 import EcoNexusBackend.repository.BloodDonationRepository;
+import EcoNexusBackend.repository.NeedResourceRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -35,6 +37,9 @@ public class ResourceController {
 
     @Autowired
     private BloodDonationRepository bloodDonationRepository;
+
+    @Autowired
+    private NeedResourceRepository needResourceRepository;
 
     @PutMapping("/view/{type}/{id}")
     public ResponseEntity<?> incrementView(@PathVariable String type, @PathVariable Long id) {
@@ -64,6 +69,13 @@ public class ResourceController {
             if (req != null) {
                 req.setViewCount(req.getViewCount() + 1);
                 bloodDonationRepository.save(req);
+                return ResponseEntity.ok(req);
+            }
+        } else if ("NEED_RESOURCE".equalsIgnoreCase(type)) {
+            NeedResourceRequest req = needResourceRepository.findById(id).orElse(null);
+            if (req != null) {
+                req.setViewCount(req.getViewCount() + 1);
+                needResourceRepository.save(req);
                 return ResponseEntity.ok(req);
             }
         }
@@ -181,6 +193,32 @@ public class ResourceController {
             }
             bloodDonationRepository.save(req);
             return ResponseEntity.ok(req);
+        } else if ("NEED_RESOURCE".equalsIgnoreCase(type)) {
+            NeedResourceRequest req = needResourceRepository.findById(id).orElse(null);
+            if (req == null) return ResponseEntity.notFound().build();
+
+            if (existingReaction.isPresent()) {
+                Reaction r = existingReaction.get();
+                if (r.getReactionType().equalsIgnoreCase(reactionType)) {
+                    decrementCount(req, r.getReactionType());
+                    reactionRepository.delete(r);
+                } else {
+                    decrementCount(req, r.getReactionType());
+                    incrementCount(req, reactionType);
+                    r.setReactionType(reactionType.toUpperCase());
+                    reactionRepository.save(r);
+                }
+            } else {
+                incrementCount(req, reactionType);
+                Reaction newR = new Reaction();
+                newR.setResourceId(id);
+                newR.setResourceType(type.toUpperCase());
+                newR.setUserEmail(userEmail);
+                newR.setReactionType(reactionType.toUpperCase());
+                reactionRepository.save(newR);
+            }
+            needResourceRepository.save(req);
+            return ResponseEntity.ok(req);
         }
         
         return ResponseEntity.notFound().build();
@@ -203,6 +241,10 @@ public class ResourceController {
             if ("LIKE".equalsIgnoreCase(type)) r.setLikeCount(r.getLikeCount() + 1);
             else if ("LOVE".equalsIgnoreCase(type)) r.setLoveCount(r.getLoveCount() + 1);
             else if ("SAD".equalsIgnoreCase(type)) r.setSadCount(r.getSadCount() + 1);
+        } else if (resource instanceof NeedResourceRequest r) {
+            if ("LIKE".equalsIgnoreCase(type)) r.setLikeCount(r.getLikeCount() + 1);
+            else if ("LOVE".equalsIgnoreCase(type)) r.setLoveCount(r.getLoveCount() + 1);
+            else if ("SAD".equalsIgnoreCase(type)) r.setSadCount(r.getSadCount() + 1);
         }
     }
 
@@ -220,6 +262,10 @@ public class ResourceController {
             else if ("LOVE".equalsIgnoreCase(type)) r.setLoveCount(Math.max(0, r.getLoveCount() - 1));
             else if ("SAD".equalsIgnoreCase(type)) r.setSadCount(Math.max(0, r.getSadCount() - 1));
         } else if (resource instanceof BloodDonationRequest r) {
+            if ("LIKE".equalsIgnoreCase(type)) r.setLikeCount(Math.max(0, r.getLikeCount() - 1));
+            else if ("LOVE".equalsIgnoreCase(type)) r.setLoveCount(Math.max(0, r.getLoveCount() - 1));
+            else if ("SAD".equalsIgnoreCase(type)) r.setSadCount(Math.max(0, r.getSadCount() - 1));
+        } else if (resource instanceof NeedResourceRequest r) {
             if ("LIKE".equalsIgnoreCase(type)) r.setLikeCount(Math.max(0, r.getLikeCount() - 1));
             else if ("LOVE".equalsIgnoreCase(type)) r.setLoveCount(Math.max(0, r.getLoveCount() - 1));
             else if ("SAD".equalsIgnoreCase(type)) r.setSadCount(Math.max(0, r.getSadCount() - 1));
