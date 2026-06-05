@@ -2,6 +2,7 @@ package EcoNexusBackend.service;
 
 import EcoNexusBackend.model.BloodDonationRequest;
 import EcoNexusBackend.repository.BloodDonationRepository;
+import EcoNexusBackend.repository.UserAccountRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -13,9 +14,28 @@ public class BloodDonationService {
     @Autowired
     private BloodDonationRepository repository;
 
+    @Autowired
+    private UserAccountRepository userRepository;
+
+    @Autowired
+    private NotificationService notificationService;
+
     public BloodDonationRequest create(BloodDonationRequest req) {
         req.setStatus("ACTIVE"); // Always active, no admin approval needed
-        return repository.save(req);
+        BloodDonationRequest saved = repository.save(req);
+        
+        // Notify all users about the emergency request
+        userRepository.findAll().forEach(user -> {
+            notificationService.createAndSendNotification(
+                user.getEmail(),
+                req.getPostedByEmail(),
+                "BLOOD_DONATION",
+                saved.getId(),
+                "Emergency Blood Request!"
+            );
+        });
+        
+        return saved;
     }
 
     public List<BloodDonationRequest> getAll() {

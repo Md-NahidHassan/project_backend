@@ -82,15 +82,21 @@ public class ResourceController {
         return ResponseEntity.notFound().build();
     }
 
+    @Autowired
+    private EcoNexusBackend.service.NotificationService notificationService;
+
     @PutMapping("/react/{type}/{id}/{reactionType}/{userEmail}")
     public ResponseEntity<?> handleReact(@PathVariable String type, @PathVariable Long id, 
                                          @PathVariable String reactionType, @PathVariable String userEmail) {
         
         Optional<Reaction> existingReaction = reactionRepository.findByResourceIdAndResourceTypeAndUserEmail(id, type.toUpperCase(), userEmail);
-        
+        String ownerEmail = null;
+        Object updatedResource = null;
+
         if ("ACADEMIC".equalsIgnoreCase(type)) {
             AcademicResource resource = academicResourceRepository.findById(id).orElse(null);
             if (resource == null) return ResponseEntity.notFound().build();
+            ownerEmail = resource.getPostedByEmail();
             
             if (existingReaction.isPresent()) {
                 Reaction r = existingReaction.get();
@@ -113,11 +119,12 @@ public class ResourceController {
                 reactionRepository.save(newR);
             }
             academicResourceRepository.save(resource);
-            return ResponseEntity.ok(resource);
+            updatedResource = resource;
             
         } else if ("PUBLIC".equalsIgnoreCase(type)) {
             PublicResource resource = publicResourceRepository.findById(id).orElse(null);
             if (resource == null) return ResponseEntity.notFound().build();
+            ownerEmail = resource.getUserEmail();
             
             if (existingReaction.isPresent()) {
                 Reaction r = existingReaction.get();
@@ -140,10 +147,11 @@ public class ResourceController {
                 reactionRepository.save(newR);
             }
             publicResourceRepository.save(resource);
-            return ResponseEntity.ok(resource);
+            updatedResource = resource;
         } else if ("CAMPAIGN".equalsIgnoreCase(type)) {
             Campaign campaign = campaignRepository.findById(id).orElse(null);
             if (campaign == null) return ResponseEntity.notFound().build();
+            ownerEmail = campaign.getUserEmail();
 
             if (existingReaction.isPresent()) {
                 Reaction r = existingReaction.get();
@@ -166,10 +174,11 @@ public class ResourceController {
                 reactionRepository.save(newR);
             }
             campaignRepository.save(campaign);
-            return ResponseEntity.ok(campaign);
+            updatedResource = campaign;
         } else if ("BLOOD_DONATION".equalsIgnoreCase(type)) {
             BloodDonationRequest req = bloodDonationRepository.findById(id).orElse(null);
             if (req == null) return ResponseEntity.notFound().build();
+            ownerEmail = req.getPostedByEmail();
 
             if (existingReaction.isPresent()) {
                 Reaction r = existingReaction.get();
@@ -192,10 +201,11 @@ public class ResourceController {
                 reactionRepository.save(newR);
             }
             bloodDonationRepository.save(req);
-            return ResponseEntity.ok(req);
+            updatedResource = req;
         } else if ("NEED_RESOURCE".equalsIgnoreCase(type)) {
             NeedResourceRequest req = needResourceRepository.findById(id).orElse(null);
             if (req == null) return ResponseEntity.notFound().build();
+            ownerEmail = req.getPostedByEmail();
 
             if (existingReaction.isPresent()) {
                 Reaction r = existingReaction.get();
@@ -218,9 +228,23 @@ public class ResourceController {
                 reactionRepository.save(newR);
             }
             needResourceRepository.save(req);
-            return ResponseEntity.ok(req);
+            updatedResource = req;
         }
         
+        if (updatedResource != null) {
+            // We only send a notification if they haven't reacted previously or if they change reaction, let's just trigger on any new reaction that increases count. Actually, if existingReaction is NOT present, it means a new reaction. So we can put the condition. But wait, what if they just change reaction? Changing a reaction isn't a huge deal but let's notify anyway. Let's just notify if it wasn't a remove. Or just notify on exist.isPresent() == false.
+            if (!existingReaction.isPresent() && ownerEmail != null) {
+                notificationService.createAndSendNotification(
+                    ownerEmail,
+                    userEmail,
+                    type.toUpperCase(),
+                    id,
+                    "Someone reacted " + reactionType + " to your post"
+                );
+            }
+            return ResponseEntity.ok(updatedResource);
+        }
+
         return ResponseEntity.notFound().build();
     }
 
